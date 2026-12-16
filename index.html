@@ -282,10 +282,33 @@
       document.body.removeChild(ta);
     }
 
-    async function loadLiveEncryptedBox(slug, cajaParam, estanteParam, keyB64Url) {
-      const resp = await fetch("./datos_cajas.enc.json?t=" + Date.now(), { cache: "no-store" });
+    async function fetchCatalogEnvelopeFresh() {
+      const ts = Date.now();
+      const host = (window.location.hostname || "").toLowerCase();
+      if (host.endsWith(".github.io")) {
+        const owner = host.slice(0, -".github.io".length);
+        const segs = (window.location.pathname || "").split("/").filter(Boolean);
+        const repo = segs.length > 0 ? segs[0] : "";
+        if (owner && repo) {
+          try {
+            const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/datos_cajas.enc.json?t=${ts}`;
+            const apiResp = await fetch(apiUrl, {
+              cache: "no-store",
+              headers: { "Accept": "application/vnd.github.raw+json" }
+            });
+            if (apiResp.ok) return await apiResp.json();
+          } catch (_) {
+            // Si la API alcanza límite o falla, usar el archivo publicado en GitHub Pages
+          }
+        }
+      }
+      const resp = await fetch("./datos_cajas.enc.json?t=" + ts, { cache: "no-store" });
       if (!resp.ok) throw new Error("No se encontró el catálogo cifrado aún. Tocá 'Sincronizar en GitHub' desde SIGED.");
-      const env = await resp.json();
+      return await resp.json();
+    }
+
+    async function loadLiveEncryptedBox(slug, cajaParam, estanteParam, keyB64Url) {
+      const env = await fetchCatalogEnvelopeFresh();
       const keyBytes = base64UrlToBytes(keyB64Url);
       const iv = base64ToBytes(env.iv);
       const dataBytes = base64ToBytes(env.d);
